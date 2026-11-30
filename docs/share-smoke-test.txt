@@ -1,0 +1,48 @@
+cammap-share smoke test, 2026-11-30
+base: https://alphaflux.net/cammap-share
+
+== health before ==
+GET /health -> 200
+{"service":"cammap-share","shares":0,"version":"0.1.0"}
+
+== create five shares (token lengths must fall in 15..37 and differ) ==
+POST /shares -> 201  id length 37  id OEWE...  url /cammap-share/shares/OEWEcHylXqqUv8VzMY3zkqRd3YOmMH6r1tNxv
+POST /shares -> 201  id length 33  id Iool...  url /cammap-share/shares/IoolReoH7EQmxzQ81972v4klToKD-lg3v
+POST /shares -> 201  id length 33  id XdCa...  url /cammap-share/shares/XdCan-OW3UXebhdA0l3F9gUyjzPYXFGWB
+POST /shares -> 201  id length 29  id JiJ1...  url /cammap-share/shares/JiJ1JTGZ-PpbtT_wAzW0qMwTt_L2f
+POST /shares -> 201  id length 31  id sLcT...  url /cammap-share/shares/sLcTe3Uu8r9kv5PVVCVOIXsvav_fRBb
+all lengths inside 15..37: [37, 33, 33, 29, 31]
+distinct lengths seen: [29, 31, 33, 37]
+
+== fetch the first share back ==
+GET /shares/<first token> -> 200, byte-identical to posted map: True
+content type: application/json
+
+== unknown token ==
+GET /shares/<made-up 20 char token> -> 404  {"error":"share not found"}
+
+== oversize body ==
+POST /shares with a 307210 byte object -> 413  {"error":"map is larger than 256 KB"}
+
+== non-object JSON ==
+POST /shares with [1,2,3] -> 400  {"error":"body must be one map as a JSON object"}
+
+== the rest of the site is untouched ==
+GET https://alphaflux.net -> 200
+GET https://alphaflux.net/cammap -> 200
+GET https://alphaflux.net/cammap-relay/health -> 200
+
+== health after creates ==
+GET /health -> 200
+{"service":"cammap-share","shares":5,"version":"0.1.0"}
+
+== redeploy, then fetch the same share again (persistence proof) ==
+redeploy triggered
+redeploy deployment status: done
+GET /health after redeploy -> 200
+{"service":"cammap-share","shares":5,"version":"0.1.0"}
+GET /shares/<first token> after redeploy -> 200, byte-identical: True
+
+SMOKE TEST PASSED: create, read back byte-identical, 404, 413, 400,
+token lengths random inside 15..37, and the share survived a redeploy
+on the persistent volume (cammap-share-data at /data).
